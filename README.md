@@ -23,7 +23,7 @@ likely real findings from doubtful ones (see [Evaluation](#evaluation)).
 
 ---
 
-## Start here (for grading)
+## Start here 
 
 1. **[`rag.zip`](rag.zip)** is the graded deliverable: the complete RAG system plus `TUTORIAL.md`.
 2. The tutorial is also readable directly on GitHub: **[docs/TUTORIAL.md](docs/TUTORIAL.md)**. It covers:
@@ -110,7 +110,7 @@ python bench/run_bench.py --cpu                    # zero-day benchmark, 4 confi
 python bench/run_bench.py --bench textbook --cpu   # classic textbook cases
 ```
 
-Measured on 4 December 2026 with `qwen2.5-coder:7b`, CPU only (4-core Intel i5-10300H laptop, 16 GB RAM).
+Measured on 4 December 2026 with `qwen2.5-coder:7b`, CPU only (4-core Intel i5-10300H laptop, 16 GB RAM) (Dafina Peci).
 The zero-day benchmark has 23 vulnerable functions and 19 safe twins (same code with the bug fixed) in 8 languages:
 
 | Config | Found | Recall | Precision | CWE correct | Found with LLM | False alarms on safe (not disputed) | Time (s) |
