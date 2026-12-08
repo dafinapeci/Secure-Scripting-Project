@@ -110,8 +110,30 @@ python bench/run_bench.py --cpu                    # zero-day benchmark, 4 confi
 python bench/run_bench.py --bench textbook --cpu   # classic textbook cases
 ```
 
-Measured on 4 December 2026 with `qwen2.5-coder:7b`, CPU only (4-core Intel i5-10300H laptop, 16 GB RAM) (Dafina Peci).
-The zero-day benchmark has 23 vulnerable functions and 19 safe twins (same code with the bug fixed) in 8 languages:
+Each group member ran the scanner on their own machine. The zero-day benchmark (`bench/zeroday`) has 23
+vulnerable functions and 19 safe twins (the same code with the bug fixed) in 8 languages; the textbook
+benchmark has 8 vulnerable and 4 safe cases.
+
+In the benchmark tables: `static` = rules only; `fast-norag` = one model call per function, no knowledge base;
+`fast-rag` = one call with retrieval; `full-rag` = the full agent (default). "False alarms on safe" counts safe
+twins that got any finding; the number in brackets counts those the critic did not mark as disputed.
+Output folders (`out_*`) are not committed; each section below copies the results from its machine.
+
+### First machine: Windows 11 with `qwen2.5-coder:7b` (Dafina Peci)
+
+Measured on 3–4 December 2026 (overnight run) on a **Windows 11 Home** laptop with an **Intel Core i5-10300H**
+(4 cores / 8 threads, 2.50 GHz) and **16 GB** RAM. The laptop also has an NVIDIA GeForce GTX 1650 (4 GB), but
+it was **not used**: every run is **CPU only** (`--cpu`) with Ollama 0.40.19. Model: **`qwen2.5-coder:7b`**
+(7.6B parameters, Q4_K_M), the default model. Commands:
+
+```bash
+py -3 -m unittest discover -s tests                                     # 51 tests: OK
+py -3 -m zdscan scan examples --cpu --out out_example                   # tutorial example
+py -3 bench\score.py examples\expected.json out_example\findings.json
+py -3 bench\run_bench.py --cpu                                          # zero-day benchmark
+```
+
+Zero-day benchmark (23 vulnerable functions, 19 safe twins):
 
 | Config | Found | Recall | Precision | CWE correct | Found with LLM | False alarms on safe (not disputed) | Time (s) |
 |---|---|---|---|---|---|---|---|
@@ -120,9 +142,29 @@ The zero-day benchmark has 23 vulnerable functions and 19 safe twins (same code 
 | fast-rag | 18/23 | 0.78 | 0.64 | 16/18 | 17 | 10 (10) | 3908.3 |
 | full-rag | 19/23 | 0.83 | 0.54 | 18/19 | 19 | 16 (6) | 7351.9 |
 
-`static` = rules only; `fast-norag` = one model call per function, no knowledge base; `fast-rag` = one call
-with retrieval; `full-rag` = the full agent (default). "False alarms on safe" counts safe twins that got any
-finding; the number in brackets counts those the critic did not mark as disputed.
+Tutorial example (`examples/`, 8 units, full agent):
+
+| Item | Result |
+|---|---|
+| Score | found 5/5 (recall 1.00), precision 1.00, CWE correct 4/5, no alarm on the safe function |
+| Units analyzed | 8/8, all with LLM (0 LLM errors, 0 invalid JSON answers) |
+| Findings | 7 (critical 1, high 5, medium 1), none disputed by the critic |
+| Hallucinated findings dropped | 2 |
+| Time | 1280.7 s (profile 303.2 s, audit 813.8 s, critic 163.3 s) |
+| Speed | about 5 tokens/s |
+
+Findings per function:
+
+| Function (file) | Finding | Severity | Detected by |
+|---|---|---|---|
+| `export_pdf` (invoice_service.py) | CWE-78 OS command injection via `fmt` | CRITICAL | LLM + deterministic rule |
+| `install_tool` (cleanup.sh) | CWE-494 script downloaded and run without integrity check | HIGH | LLM + deterministic rule |
+| `purge_customer` (cleanup.sh) | CWE-73 `rm -rf $DATA_DIR/$1` on a variable path | HIGH | LLM + deterministic rule |
+| `get_invoice` (invoice_service.py) | CWE-639 IDOR, no ownership check | HIGH | LLM |
+| `send_credit` (invoice_service.py) | CWE-362 check-then-act race (double spend) | HIGH | LLM |
+| `send_credit` (invoice_service.py) | CWE-787 "out-of-bounds write" on a large amount (false alarm) | MEDIUM | LLM |
+| `<top-level>` (cleanup.sh) | CWE-862 `purge_customer "$1"` called without an authorization check | HIGH | LLM |
+| `get_invoice_safe` (invoice_service.py) | no finding (safe function) | - | - |
 
 What the numbers show:
 - The fixed rules find almost none of these bugs (1/23): they are logic, access-control, crypto and memory
@@ -134,9 +176,9 @@ What the numbers show:
   triage list for a reviewer, not a verdict.
 - The full agent missed `copy_label` (C off-by-one), `load_entries` (C size overflow), `is_support_agent`
   (role from a cookie) and `verify_webhook`; each of these was found by at least one other configuration.
-
-Tutorial example (`examples/`, section 5 of the tutorial): 5/5 found, precision 1.00, no alarm on the safe
-function, 21 minutes for 8 units.
+- On the tutorial example all five vulnerable functions are found and the safe one is not flagged. For
+  `send_credit` the model reported the race (also a real bug there) instead of the negative amount (CWE-1284),
+  hence CWE correct 4/5. The 8 units take about 21 minutes on this 4-core CPU.
 
 ### Second machine: Apple M3 with `qwen2.5-coder:3b` (Dastan Talantbekov)
 
@@ -194,7 +236,7 @@ py -3 bench\score.py examples\expected.json out_example\findings.json
 | Time | 978.1 s (profile 254.7 s, audit 605.2 s, critic 118.0 s) |
 | Speed | about 7 tokens/s |
 
-Findings per function (full report: `out_example/report.md`):
+Findings per function (copied from `out_example/report.md` on that laptop; output folders are not committed):
 
 | Function (file) | Finding | Severity | Detected by |
 |---|---|---|---|
