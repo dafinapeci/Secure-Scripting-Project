@@ -177,6 +177,41 @@ What this shows:
   deterministic rules. This confirms the choice of `qwen2.5-coder:7b` as the default model. On a machine like
   this one, 7B is the model to use.
 
+### Third machine: Windows 10 with `qwen2.5-coder:7b` (Zeynep Yamaç)
+
+Measured on 8 December 2026 on a **Windows 10** laptop (build 10.0.19045) with an **11th Gen Intel Core i7-11800H** (8 cores, 2.30 GHz) and **32 GB** RAM (DDR4-3200). The laptop also has an NVIDIA GeForce RTX 3060 Laptop GPU (6 GB), but it was **not used**: the run is **CPU only** (`--cpu`) with Ollama 0.40.21. Model: **`qwen2.5-coder:7b`** (7.6B parameters, Q4_K_M), the default model. The run uses the tutorial example (`examples/`, 8 units) with the full agent, using the same commands as in "Start here":
+
+```bash
+py -3 -m zdscan scan examples --cpu --out out_example
+py -3 bench\score.py examples\expected.json out_example\findings.json
+```
+
+| Item | Result |
+|---|---|
+| Units analyzed | 8/8, all with LLM (0 LLM errors, 0 invalid JSON answers) |
+| Findings | 8 (critical 1, high 2, medium 5), 1 of them disputed by the critic |
+| Hallucinated findings dropped | 2 |
+| Time | 978.1 s (profile 254.7 s, audit 605.2 s, critic 118.0 s) |
+| Speed | about 7 tokens/s |
+
+Findings per function (full report: `out_example/report.md`):
+
+| Function (file) | Finding | Severity | Detected by |
+|---|---|---|---|
+| `export_pdf` (invoice_service.py) | CWE-78 OS command injection via `fmt` | CRITICAL | LLM + deterministic rule |
+| `install_tool` (cleanup.sh) | CWE-494 download of code without integrity check | HIGH | LLM + deterministic rule |
+| `purge_customer` (cleanup.sh) | CWE-73 directory traversal in `rm -rf $DATA_DIR/$1` | HIGH | LLM + deterministic rule |
+| `get_invoice` (invoice_service.py) | CWE-639 IDOR, no ownership check | MEDIUM | LLM |
+| `send_credit` (invoice_service.py) | CWE-1284 negative amount not validated (disputed by the critic, listed for manual review) | MEDIUM | LLM |
+| `get_invoice_safe` (invoice_service.py) | no finding (safe function) | - | - |
+
+What this shows:
+
+- The pipeline runs end to end on Windows 10 with no code changes. The 7B model works on a CPU-only laptop, and the 8 tutorial units take about 16 minutes.
+- The report contains a finding for each of the five vulnerable functions, with the correct CWE, the evidence line and a suggested fix. The safe function `get_invoice_safe` produced no alarm.
+- Three extra findings look like false alarms: an unquoted-variable report on an already quoted `"$1"` in the top-level block of `cleanup.sh`, and two "out-of-bounds write" reports on Python code in `send_credit`. This matches the earlier observation that a 7B model over-reports, so the report is a triage list for a reviewer, not a verdict.
+- A first run before the model had been downloaded (`model not found`) fell back to the deterministic rules only: 3 findings, no model call. This confirms the fallback described in "How it works". After `ollama pull qwen2.5-coder:7b` the same command produced the results above.
+
 ## Development
 
 ```bash
